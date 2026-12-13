@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>InferBench — model latency & quality lab</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M4 18V10M9.3 18V5M14.7 18v-6M20 18V8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>InferBench</h1>
+        <span>latency &amp; quality lab</span>
+      </div>
+    </div>
+    <div class="top-right">
+      <span id="connPill" class="pill"><span class="dot"></span><span id="connText">Not connected</span></span>
+      <a class="btn ghost small" href="https://inferhub.sh/models" target="_blank" rel="noreferrer">Model catalog ↗</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel sidebar">
+      <section class="side-block">
+        <div class="section-head">
+          <h2>Connection</h2>
+          <span class="hint">stored in this browser</span>
+        </div>
+        <label class="field">
+          <span>API key</span>
+          <div class="input-wrap">
+            <input id="apiKey" type="password" placeholder="ih_..." autocomplete="off" spellcheck="false">
+            <button id="revealKey" class="icon-btn" type="button" aria-label="Show API key" title="Show / hide key">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/></svg>
+            </button>
+          </div>
+        </label>
+        <label class="field">
+          <span>Base URL</span>
+          <input id="baseUrl" type="url" placeholder="https://api.inferhub.sh/v1" spellcheck="false">
+        </label>
+        <button id="connectBtn" class="btn primary full" type="button">Connect &amp; load models</button>
+        <p id="connError" class="error-text" role="alert"></p>
+      </section>
+
+      <section id="modelsSection" class="side-block hidden">
+        <div class="section-head">
+          <h2>Models</h2>
+          <span id="modelCount" class="hint">0 selected</span>
+        </div>
+        <div class="row gap8">
+          <input id="modelSearch" class="grow" type="search" placeholder="Search models…" autocomplete="off">
+          <select id="tierFilter" class="compact" aria-label="Filter by tier">
+            <option value="">All tiers</option>
+            <option value="official">Official</option>
+            <option value="relay">Relay</option>
+            <option value="community">Community</option>
+            <option value="stealth">Stealth</option>
+          </select>
+        </div>
+        <div class="row gap8 mt8">
+          <button id="selectVisible" class="btn ghost tiny" type="button">Select visible</button>
+          <button id="clearModels" class="btn ghost tiny" type="button">Clear</button>
+        </div>
+        <div id="modelList" class="model-list" role="group" aria-label="Models"></div>
+        <p class="hint mt8">Up to 12 models per run. Requests are sent one at a time.</p>
+      </section>
+
+      <section class="side-block">
+        <div class="section-head">
+          <h2>Benchmark</h2>
+        </div>
+        <div class="tabs" id="taskTabs" role="tablist">
+          <button class="tab active" data-task="chat" type="button">Chat</button>
+          <button class="tab" data-task="reasoning" type="button">Reasoning</button>
+          <button class="tab" data-task="code" type="button">Code</button>
+          <button class="tab" data-task="custom" type="button">Custom</button>
+        </div>
+        <label class="field">
+          <span>Prompt</span>
+          <textarea id="prompt" rows="5" spellcheck="false"></textarea>
+        </label>
+        <div class="grid2">
+          <label class="field">
+            <span>Max tokens</span>
+            <input id="maxTokens" type="number" min="16" max="32000" step="16" value="1024">
+          </label>
+          <label class="field">
+            <span>Repetitions</span>
+            <input id="reps" type="number" min="1" max="3" step="1" value="1">
+          </label>
+        </div>
+        <div class="grid2">
+          <label class="field">
+            <span>Temperature</span>
+            <input id="temperature" type="number" min="0" max="2" step="0.1" value="0.2">
+          </label>
+          <label class="field">
+            <span>Reasoning effort</span>
+            <select id="effort">
+              <option value="">default</option>
+              <option value="low">low</option>
+              <option value="medium">medium</option>
+              <option value="high">high</option>
+            </select>
+          </label>
+        </div>
+        <button id="runBtn" class="btn primary full big" type="button" disabled>Run benchmark</button>
+        <button id="stopBtn" class="btn danger full hidden" type="button">Stop</button>
+        <p class="hint mt8">Metrics are measured from this browser: headers, first byte, first token, total, tokens/s.</p>
+      </section>
+    </aside>
+
+    <section class="workspace">
+      <div class="stats-grid">
+        <div class="stat">
+          <span class="stat-label">Completed</span>
+          <strong id="statRuns">0</strong>
+          <span class="stat-sub" id="statRunsSub">no runs yet</span>
+        </div>
+        <div class="stat accent-green">
+          <span class="stat-label">Fastest TTFT</span>
+          <strong id="statTtft">—</strong>
+          <span class="stat-sub" id="statTtftSub">first byte</span>
+        </div>
+        <div class="stat accent-blue">
+          <span class="stat-label">Best throughput</span>
+          <strong id="statTps">—</strong>
+          <span class="stat-sub" id="statTpsSub">tokens / second</span>
+        </div>
+        <div class="stat accent-amber">
+          <span class="stat-label">Quality score</span>
+          <strong id="statScore">—</strong>
+          <span class="stat-sub" id="statScoreSub">reasoning / code task</span>
+        </div>
+      </div>
+
+      <div class="panel chart-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Latency &amp; speed</h2>
+            <p>Median across repetitions · completed models only</p>
+          </div>
+          <div class="legend">
+            <span><i class="swatch green"></i>best</span>
+            <span><i class="swatch blue"></i>other</span>
+          </div>
+        </div>
+        <div class="charts">
+          <div class="chart">
+            <div class="chart-title">TTFT <span>ms · lower is better</span></div>
+            <canvas id="ttftChart" height="200"></canvas>
+          </div>
+          <div class="chart">
+            <div class="chart-title">Throughput <span>tok/s end-to-end · higher is better</span></div>
+            <canvas id="tpsChart" height="200"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel table-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Runs</h2>
+            <p id="runMeta">No runs yet</p>
+          </div>
+          <div class="row gap8">
+            <button id="exportCsv" class="btn ghost small" type="button" disabled>Export CSV</button>
+            <button id="exportJson" class="btn ghost small" type="button" disabled>JSON</button>
+          </div>
+        </div>
+        <div id="emptyState" class="empty">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M4 17V11M9 17V7M14 17v-4M19 17V9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </div>
+          <strong>No runs yet</strong>
+          <p>Connect with your API key, pick a few models, and run a benchmark.</p>
+        </div>
+        <div class="table-wrap hidden" id="tableWrap">
+          <table id="resultsTable">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Tier</th>
+                <th class="num">TTFT</th>
+                <th class="num">1st token</th>
+                <th class="num">Total</th>
+                <th class="num">Out</th>
+                <th class="num">tok/s</th>
+                <th class="num">Score</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="resultsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel history-panel" id="historyPanel">
+        <div class="panel-head">
+          <div>
+            <h2>History</h2>
+            <p>Last 10 benchmark sessions · kept in this browser</p>
+          </div>
+          <button id="clearHistory" class="btn ghost small" type="button">Clear history</button>
+        </div>
+        <div id="historyList" class="history-list">
+          <p class="hint">Completed sessions will appear here.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="detailDialog" class="dialog">
+    <div class="dialog-head">
+      <h3 id="detailTitle">Run detail</h3>
+      <button id="detailClose" class="btn ghost small" type="button">Close</button>
+    </div>
+    <pre id="detailBody"></pre>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>
