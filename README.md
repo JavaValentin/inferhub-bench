@@ -2,6 +2,11 @@
 
 A local, browser-only benchmark for any OpenAI-compatible endpoint. It streams real completions and measures what the user actually feels: time to first byte, first token, total latency, throughput, token usage, and code correctness.
 
+**Hosted:** <https://javavalentin.github.io/inferhub-bench/>
+
+The hosted copy needs your key pasted once per browser — it is stored in that
+origin's `localStorage` and sent only to the base URL you configure.
+
 ## Run
 
 Double-click `start.cmd`, or:
